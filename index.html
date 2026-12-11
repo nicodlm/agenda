@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Agenda de estudios</title>
+<meta name="claude:search" content="Agenda de estudios para apuntar exámenes, deberes y trabajos con fecha de entrega. Avisa cuando se acerca la entrega y permite añadir tareas dictándolas por voz en español. Funciona en ordenador y móvil. Parecida a una app de to-do escolar o planificador de estudiante.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5fb;--card:#fff;--tx:#1f1d2e;--mu:#6b6880;--bd:#e4e2ee;--ac:#6c5ce7;--acx:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15141d;--card:#1f1e2b;--tx:#efeef7;--mu:#9a98b0;--bd:#33314a;--ac:#8b7df5;--acx:#14131c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15141d;--card:#1f1e2b;--tx:#efeef7;--mu:#9a98b0;--bd:#33314a;--ac:#8b7df5;--acx:#14131c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:700px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:26px;margin:0}
+.sub{color:var(--mu);margin:2px 0 14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+.tabs,.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button,.chips button{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:7px 13px;border-radius:20px;font:inherit;font-size:14px;cursor:pointer}
+.tabs button.on,.chips button.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px}
+form{display:grid;gap:8px;margin-bottom:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 130px}
+input,select{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;min-width:0}
+input[type=text]{width:100%}
+.btn{background:var(--ac);color:var(--acx);border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.mic{background:var(--card);color:var(--tx);border:1px solid var(--bd)}
+.mic.on{background:#e5484d;color:#fff;border-color:#e5484d}
+.st{font-size:13px;color:var(--mu);min-height:18px}
+.ghost{background:none;border:0;color:var(--mu);cursor:pointer;font-size:18px;padding:4px 8px}
+h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mu);margin:18px 0 8px}
+.t{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}
+.t input[type=checkbox]{width:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--ac)}
+.b{flex:1;min-width:0}
+.n{font-weight:600;overflow-wrap:anywhere}
+.t.done .n{text-decoration:line-through;color:var(--mu)}
+.m{font-size:13px;color:var(--mu)}
+.tag{font-size:11px;font-weight:600;padding:1px 8px;border-radius:10px;color:#fff;margin-right:6px}
+.late{color:#e5484d}
+.empty{text-align:center;color:var(--mu);padding:30px 10px}
+.alert{border-color:#e5484d;margin-bottom:14px}
+.alert b{color:#e5484d}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><div><h1>Agenda de estudios</h1><p class="sub" id="sub"></p></div><button class="ghost" id="th" aria-label="Cambiar tema">◐</button></div>
+<div id="al"></div>
+<form class="card" id="f">
+<div class="row"><input type="text" id="ft" placeholder="Ej.: Examen de matemáticas" required maxlength="140" style="flex:1 1 220px"><button type="button" class="btn mic" id="mic">🎤 Dictar</button></div>
+<div class="st" id="vs"></div>
+<div class="row"><select id="fk"></select><input type="text" id="fs" placeholder="Asignatura (opcional)" list="subs" maxlength="40"><datalist id="subs"></datalist></div>
+<div class="row"><input type="date" id="fd" required aria-label="Fecha de entrega"><input type="time" id="fh" aria-label="Hora"><select id="fa"></select></div>
+<div class="row"><button class="btn" type="submit">Añadir</button><button type="button" class="btn mic" id="nt">🔔 Activar avisos</button></div>
+</form>
+<div class="tabs" id="tabs"></div>
+<div class="chips" id="chips"></div>
+<div id="list"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const uid=()=>Math.random().toString(36).slice(2,9);
+const TYPES={examen:['Examen','#e5484d'],deberes:['Deberes','#3b82f6'],trabajo:['Trabajo','#d98a00'],otro:['Otro','#8b8aa0']};
+const ALERTS=[[30,'Avisar 30 min antes'],[60,'Avisar 1 hora antes'],[180,'Avisar 3 horas antes'],[1440,'Avisar 1 día antes'],[2880,'Avisar 2 días antes'],[10080,'Avisar 1 semana antes']];
+let S={tasks:[]},view='prox',fk='all',db=null,me=null,ready=false,tm=null;
+
+function save(){
+  try{localStorage.setItem('estudios',JSON.stringify(S))}catch(e){}
+  if(db&&me&&ready){clearTimeout(tm);tm=setTimeout(()=>{try{db.collection('data/users/'+me).doc('estudios').set(JSON.parse(JSON.stringify(S))).catch(()=>{})}catch(e){}},600)}
+}
+async function cloud(){
+  try{
+    if(!window.claude)return;
+    const [d,u]=await Promise.race([Promise.all([claude.use('db'),claude.use('user')]),new Promise((_,r)=>setTimeout(()=>r(0),10000))]);
+    if(!d||!u)return;
+    me=await u.id();db=d;
+    const snap=await db.collection('data/users/'+me).doc('estudios').get();
+    if(snap.exists){S=JSON.parse(JSON.stringify(snap.data()));try{localStorage.setItem('estudios',JSON.stringify(S))}catch(e){}}
+    ready=true;render();
+  }catch(e){}
+}
+const due=x=>new Date(x.d+'T'+(x.h||'23:59')+':00').getTime();
+function rel(ms){
+  if(ms<0)return 'atrasada';
+  const m=Math.round(ms/60000);
+  if(m<60)return 'en '+Math.max(m,1)+' min';
+  if(m<1440)return 'en '+Math.round(m/60)+' h';
+  const d=Math.round(m/1440);return 'en '+d+(d===1?' día':' días');
+}
+function group(x){
+  const t=new Date();t.setHours(0,0,0,0);
+  const dd=Math.round((new Date(x.d+'T00:00:00')-t)/864e5);
+  if(due(x)<Date.now())return 'Atrasadas';
+  if(dd<=0)return 'Hoy';
+  if(dd===1)return 'Mañana';
+  if(dd<=7)return 'Esta semana';
+  return 'Más adelante';
+}
+function notify(title,body){
+  try{if(window.Notification&&Notification.permission==='granted')new Notification(title,{body})}catch(e){}
+}
+function check(){
+  const n=Date.now();let ch=false;
+  S.tasks.forEach(x=>{
+    if(x.done||x.nt)return;
+    const dd=due(x);
+    if(n>=dd-x.a*60000){x.nt=1;ch=true;if(n<dd+864e5)notify('⏰ '+x.t,TYPES[x.k][0]+' · '+rel(dd-n))}
+  });
+  if(ch)save();
+  render();
+}
+function render(){
+  const now=Date.now(),open=S.tasks.filter(x=>!x.done);
+  $('#sub').textContent=open.length?open.length+(open.length===1?' tarea pendiente':' tareas pendientes'):'Todo al día';
+  const near=open.filter(x=>now>=due(x)-x.a*60000).sort((a,b)=>due(a)-due(b));
+  $('#al').innerHTML=near.length?`<div class="card alert"><b>⏰ Entregas cercanas</b>${near.map(x=>`<div class="m">${esc(x.t)} · ${rel(due(x)-now)}</div>`).join('')}</div>`:'';
+  $('#tabs').innerHTML=[['prox','Pendientes'],['hechas','Hechas']].map(([k,n])=>`<button class="${view===k?'on':''}" data-v="${k}">${n}</button>`).join('');
+  $('#chips').innerHTML=`<button class="${fk==='all'?'on':''}" data-k="all">Todos</button>`+Object.entries(TYPES).map(([k,v])=>`<button class="${fk===k?'on':''}" data-k="${k}"><span class="dot" style="background:${v[1]}"></span>${v[0]}</button>`).join('');
+  const subs=[...new Set(S.tasks.map(x=>x.s).filter(Boolean))];
+  $('#subs').innerHTML=subs.map(s=>`<option value="${esc(s)}">`).join('');
+  let L=S.tasks.filter(x=>(view==='hechas')===!!x.done&&(fk==='all'||x.k===fk)).sort((a,b)=>due(a)-due(b));
+  if(!L.length){$('#list').innerHTML='<div class="empty">'+(view==='hechas'?'Aún no has completado nada.':'Nada pendiente. Añade tu primera tarea arriba.')+'</div>';return}
+  let g='',out='';
+  L.forEach(x=>{
+    const gr=view==='hechas'?'':group(x);
+    if(gr!==g){g=gr;if(gr)out+=`<h3>${esc(gr)}</h3>`}
+    const dd=due(x),late=!x.done&&dd<now,t=TYPES[x.k]||TYPES.otro;
+    const ds=new Date(x.d+'T12:00').toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
+    out+=`<div class="t card${x.done?' done':''}"><input type="checkbox" data-d="${esc(x.id)}" ${x.done?'checked':''} aria-label="Completar"><div class="b"><div class="n">${esc(x.t)}</div><div class="m"><span class="tag" style="background:${t[1]}">${t[0]}</span>${x.s?esc(x.s)+' · ':''}${esc(ds)}${x.h?' · '+esc(x.h):''}${!x.done?` · <span class="${late?'late':''}">${rel(dd-now)}</span>`:''}</div></div><button class="ghost" data-x="${esc(x.id)}" aria-label="Borrar">✕</button></div>`;
+  });
+  $('#list').innerHTML=out;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.v){view=b.dataset.v;render()}
+  else if(b.dataset.k){fk=b.dataset.k;render()}
+  else if(b.dataset.x){S.tasks=S.tasks.filter(x=>x.id!==b.dataset.x);save();render()}
+  else if(b.id==='th'){const r=document.documentElement;r.setAttribute('data-theme',getComputedStyle(r).colorScheme==='dark'?'light':'dark')}
+  else if(b.id==='nt'){
+    if(!window.Notification){$('#vs').textContent='Este navegador no permite notificaciones. Verás los avisos dentro de la agenda.';return}
+    Notification.requestPermission().then(p=>{$('#vs').textContent=p==='granted'?'Avisos activados. Para recibirlos, la agenda debe estar abierta en una pestaña.':'No se concedió el permiso. Verás los avisos dentro de la agenda.'}).catch(()=>{})
+  }
+});
+document.addEventListener('change',e=>{
+  const k=e.target.dataset&&e.target.dataset.d;
+  if(k){const x=S.tasks.find(t=>t.id===k);if(x){x.done=e.target.checked;save();render()}}
+});
+$('#fk').innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+$('#fa').innerHTML=ALERTS.map(([m,n])=>`<option value="${m}"${m===1440?' selected':''}>${n}</option>`).join('');
+$('#f').addEventListener('submit',e=>{
+  e.preventDefault();
+  S.tasks.push({id:uid(),t:$('#ft').value.trim(),k:$('#fk').value,s:$('#fs').value.trim(),d:$('#fd').value,h:$('#fh').value,a:+$('#fa').value,done:false});
+  $('#ft').value='';$('#fs').value='';$('#fh').value='';$('#fd').value='';$('#vs').textContent='';
+  save();check();
+});
+
+/* Voz: convierte una frase en tarea */
+const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const DIA=['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+function parse(raw){
+  const low=raw.toLowerCase();
+  let norm=low.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const cut=[];
+  const find=re=>{const m=re.exec(norm);if(m){for(let i=m.index;i<m.index+m[0].length;i++)cut[i]=1;norm=norm.slice(0,m.index)+' '.repeat(m[0].length)+norm.slice(m.index+m[0].length)}return m};
+  let k='otro';
+  if(/\b(examen|control|prueba|parcial|selectividad)\b/.test(norm))k='examen';
+  else if(/\b(deberes|tarea|ejercicios|actividad)\b/.test(norm))k='deberes';
+  else if(/\b(trabajo|proyecto|entrega|presentacion|informe|redaccion)\b/.test(norm))k='trabajo';
+  let h='',m=find(/\ba las (\d{1,2})(?:[:.](\d{2})| y (media|cuarto)| (\d{2}))?(?: (?:de la|por la|de) (manana|tarde|noche|mediodia))?/)||find(/\b(\d{1,2}):(\d{2})\b/);
+  if(m){
+    let hh=+m[1],mm=m[2]?+m[2]:m[3]==='media'?30:m[3]==='cuarto'?15:m[4]?+m[4]:0;
+    if((m[5]==='tarde'||m[5]==='noche')&&hh<12)hh+=12;
+    if(hh<24&&mm<60)h=pad(hh)+':'+pad(mm);
+  }
+  const base=new Date();base.setHours(0,0,0,0);
+  const add=n=>{const d=new Date(base);d.setDate(d.getDate()+n);return d};
+  let d=null;
+  if(find(/\bpasado manana\b/))d=add(2);
+  else if(find(/\bmanana\b/))d=add(1);
+  else if(find(/\bhoy\b/))d=add(0);
+  else if(m=find(/\ben (\d{1,2}) dias\b/))d=add(+m[1]);
+  else if(m=find(new RegExp('\\b(\\d{1,2}) de ('+MES.join('|')+')(?: de (\\d{4}))?'))){
+    d=new Date(m[3]?+m[3]:base.getFullYear(),MES.indexOf(m[2]),+m[1]);
+    if(!m[3]&&d<base)d.setFullYear(d.getFullYear()+1);
+  }
+  else if(m=find(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/)){
+    let y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):base.getFullYear();
+    d=new Date(y,+m[2]-1,+m[1]);
+    if(!m[3]&&d<base)d.setFullYear(d.getFullYear()+1);
+  }
+  else if(m=find(new RegExp('\\b('+DIA.join('|')+')\\b'))){
+    let diff=(DIA.indexOf(m[1])-base.getDay()+7)%7;if(diff===0)diff=7;d=add(diff);
+  }
+  find(/\b(que viene|proximo|proxima)\b/);
+  let t='';for(let i=0;i<raw.length;i++)if(!cut[i])t+=raw[i];
+  t=t.replace(/\s+/g,' ').trim()
+   .replace(/^(?:(?:tengo que|tengo|apunta|apuntar|anota|añade|añadir|crea|recuérdame|recuerdame|para|el|la|los|las|un|una|de|del|a|en|que|y)\s+)+/i,'')
+   .replace(/(?:\s+(?:para|el|la|los|las|de|del|a|en|que|y|por|con))+$/i,'').trim();
+  if(!t)t=raw.trim();
+  t=t.charAt(0).toUpperCase()+t.slice(1);
+  return{k,t,d:d?iso(d):'',h};
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null;
+if(!SR){$('#mic').style.display='none'}
+$('#mic').addEventListener('click',()=>{
+  if(rec){rec.stop();return}
+  rec=new SR();rec.lang='es-ES';rec.interimResults=true;rec.continuous=false;
+  let fin='';
+  rec.onstart=()=>{$('#mic').classList.add('on');$('#mic').textContent='⏹ Escuchando…';$('#vs').textContent='Di algo como: examen de matemáticas el viernes a las 9'};
+  rec.onresult=ev=>{let tx='';for(const r of ev.results){tx+=r[0].transcript;if(r.isFinal)fin=tx}$('#vs').textContent='«'+tx+'»'};
+  rec.onerror=ev=>{$('#vs').textContent=ev.error==='not-allowed'||ev.error==='service-not-allowed'?'El micrófono está bloqueado. Permítelo en el navegador o abre la agenda en su propia pestaña.':'No se pudo usar la voz ('+ev.error+'). Puedes escribir la tarea.'};
+  rec.onend=()=>{
+    $('#mic').classList.remove('on');$('#mic').textContent='🎤 Dictar';
+    const tx=fin;rec=null;
+    if(!tx)return;
+    const p=parse(tx);
+    $('#ft').value=p.t;$('#fk').value=p.k;if(p.d)$('#fd').value=p.d;if(p.h)$('#fh').value=p.h;
+    $('#vs').textContent=(p.d?'Revisa los datos y pulsa Añadir.':'No he entendido la fecha. Elígela y pulsa Añadir.');
+  };
+  try{rec.start()}catch(e){rec=null}
+});
+try{const v=localStorage.getItem('estudios');if(v){const o=JSON.parse(v);if(o&&Array.isArray(o.tasks))S=o}}catch(e){}
+render();cloud();setInterval(check,30000);check();
+</script>
+</body>
+</html>
